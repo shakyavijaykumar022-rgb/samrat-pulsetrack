@@ -17,8 +17,47 @@ jobs:
           java-version: '11'
       - name: Build with Ant
         run: ant extensions
+      - name: Inject Service and Receiver into AIX Manifest
+        run: |
+          set -e
+          AIX_PATH=$(find . -name "com.samrat.pulsetrack.aix" | head -n 1)
+          test -n "$AIX_PATH"
+          mkdir -p /tmp/aix_work/files
+          unzip -q "$AIX_PATH" -d /tmp/aix_work
+
+          cat > /tmp/aix_work/files/AndroidManifest.xml << 'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+              package="com.samrat.pulsetrack">
+            <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+            <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+            <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+            <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+            <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+            <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+            <application>
+              <service
+                  android:name="com.samrat.pulsetrack.SamratPulseTrack$ShieldSvc"
+                  android:enabled="true"
+                  android:exported="false"
+                  android:foregroundServiceType="location" />
+              <receiver
+                  android:name="com.samrat.pulsetrack.SamratPulseTrack$BootReceiver"
+                  android:enabled="true"
+                  android:exported="true">
+                <intent-filter>
+                  <action android:name="android.intent.action.BOOT_COMPLETED" />
+                  <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                </intent-filter>
+              </receiver>
+            </application>
+          </manifest>
+          EOF
+
+          rm -f "$AIX_PATH"
+          (cd /tmp/aix_work && zip -qr "$(pwd)/patched.aix" .)
+          cp /tmp/aix_work/patched.aix "$AIX_PATH"
       - uses: actions/upload-artifact@v4
         with:
           name: samrat-aix
-          path: '**/*.aix'
-          
+          path: '**/com.samrat.pulsetrack.aix'
